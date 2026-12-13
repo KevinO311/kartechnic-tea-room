@@ -98,8 +98,32 @@ async function session(session) {
   show('room',true); await list();
 }
 client.auth.onAuthStateChange((_,s)=>setTimeout(()=>session(s).catch(e=>{status(e.message);userId=undefined;}),0));
-form('signin',async f=>{
-  checked(await client.auth.signInWithOtp({email:f.get('email').trim(),options:{shouldCreateUser:false,emailRedirectTo:location.origin+location.pathname}}));
+const passwordInput = $('signin').elements.password;
+$('signin-mode').onclick = () => {
+  const usePassword = passwordInput.disabled;
+  passwordInput.disabled = !usePassword;
+  passwordInput.required = usePassword;
+  passwordInput.value = '';
+  show('password-label', usePassword);
+  $('signin-submit').textContent = usePassword ? 'Sign in' : 'Send sign-in link';
+  $('signin-mode').textContent = usePassword ? 'Use an email link' : 'Use my existing password';
+  $('signin-mode').setAttribute('aria-expanded', String(usePassword));
+  status('');
+  (usePassword ? passwordInput : $('signin').elements.email).focus();
+};
+form('signin', async f => {
+  const email = f.get('email').trim();
+  if (f.has('password')) {
+    checked(await client.auth.signInWithPassword({email, password: f.get('password')}));
+    passwordInput.value = '';
+    return;
+  }
+  const result = await client.auth.signInWithOtp({email,options:{shouldCreateUser:false,emailRedirectTo:location.origin+location.pathname}});
+  if (result.error?.status === 429) {
+    status('Too many sign-in email requests. Use your existing password or try again later.');
+    return;
+  }
+  checked(result);
   status('Check your inbox and open the sign-in link in this browser.');
 });
 $('logout').onclick=()=>run($('logout'),async()=>checked(await client.auth.signOut({scope:'local'})));
